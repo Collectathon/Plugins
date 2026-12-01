@@ -1,0 +1,28 @@
+{
+  "manifest_version": 2,
+  "name": "Backup Stream Mirror",
+  "version": "0.7.2",
+  "description": "Pairs backup-group streams behind primary channels by bound stream name, with synced-only group pickers, per-group mapping, fuzzy matching, cron scheduling, and alarms.",
+  "author": "Collectathon",
+  "license": "MIT",
+  "capabilities": ["background_tasks", "persistent_service"],
+  "fields": [
+    { "id": "manifest_note", "type": "info", "label": "Configuration",
+      "help_text": "Enable the plugin, then click the Plugins page reload icon. Only groups enabled in an M3U account and not stale are offered. Pickers are built by get_fields at discovery time." }
+  ],
+  "actions": [
+    { "id": "validate", "label": "Validate settings", "button_label": "Validate",
+      "button_variant": "outline", "description": "Check mapping, groups, cron, profile, and name index without changing anything." },
+    { "id": "test", "label": "Test pairing", "button_label": "Test",
+      "button_variant": "outline", "description": "Preview additions, removals, no-matches, and alarms. Writes nothing." },
+    { "id": "pair", "label": "Pair backup streams", "button_label": "Pair",
+      "button_color": "blue", "async": true,
+      "confirm": { "required": true, "title": "Pair backup streams?",
+                   "message": "Adds matching backups and removes backups that no longer match. Removals without a match happen only if 'Also remove backups when no match is found' is enabled." } },
+    { "id": "restore", "label": "Restore snapshot", "button_label": "Restore",
+      "button_variant": "outline",
+      "confirm": { "required": true, "title": "Restore?",
+                   "message": "Rebuilds stream order and stream-profile assignments from the selected snapshot." } },
+    { "id": "on_m3u_refresh", "label": "Auto-run after M3U refresh", "hidden": true, "events": ["m3u_refresh"] }
+  ]
+}
