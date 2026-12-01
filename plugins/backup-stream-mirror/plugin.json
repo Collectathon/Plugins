@@ -1,10 +1,11 @@
 {
   "manifest_version": 2,
   "name": "Backup Stream Mirror",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Pairs backup-group streams behind primary channels by bound stream name, with synced-only group pickers, per-group mapping, fuzzy matching, cron scheduling, and alarms.",
   "author": "Collectathon",
   "license": "MIT",
+  "min_dispatcharr_version": "0.34.0",
   "capabilities": ["background_tasks", "persistent_service"],
   "fields": [
     { "id": "manifest_note", "type": "info", "label": "Configuration",
@@ -23,6 +24,9 @@
       "button_variant": "outline",
       "confirm": { "required": true, "title": "Restore?",
                    "message": "Rebuilds stream order and stream-profile assignments from the selected snapshot." } },
-    { "id": "on_m3u_refresh", "label": "Auto-run after M3U refresh", "hidden": true, "events": ["m3u_refresh"] }
+    { "id": "on_m3u_refresh", "label": "Pair after M3U refresh", "button_label": "Run now",
+      "button_variant": "outline",
+      "description": "Runs automatically when an M3U refresh completes, unless 'Run after M3U refresh' is disabled. The button runs the same pairing manually.",
+      "events": ["m3u_refresh"] }
   ]
 }

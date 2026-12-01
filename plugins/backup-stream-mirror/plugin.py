@@ -20,6 +20,14 @@ cleanup_stale on, toggle on       -> removals also happen when no match was foun
 Skipped channels (no anchor, stale anchor, manual alternates) never reach
 cleanup, whatever the toggle says.
 
+Lifecycle
+---------
+on_leader_acquired starts the cron scheduler as a persistent service;
+on_leader_lost and stop() clear the context so a lingering thread cannot
+dispatch work for a plugin that is shutting down. Dispatcharr calls stop() on
+disable, delete, and reload; without it, teardown falls back to
+run("stop", {}, context), which this class also answers.
+
 Settings fields are built by get_fields() at discovery time. get_fields must
 never swallow an exception and return [] -- an empty result silently falls back
 to the manifest fields, which have no options.
@@ -286,7 +294,7 @@ def run_lock(data_dir, blocking=True):
 
 class Plugin:
     name = "Backup Stream Mirror"
-    version = "0.7.2"
+    version = "0.7.3"
     description = (
         "Pairs backup-group streams behind primary channels by bound stream name, "
         "with synced-only group pickers, per-group mapping, fuzzy matching, "
@@ -294,6 +302,7 @@ class Plugin:
     )
 
     _fields_error = None
+    _ctx = None
 
     # ══════════════════════════════════════════════════════════════
     # synced-only group options
@@ -470,7 +479,7 @@ class Plugin:
                           "raises an alarm. On: every backup-group link on that channel is removed "
                           "on the same run, so a provider rename or a missed fuzzy match deletes a "
                           "working failover. The next successful run re-adds it, which churns stream "
-                          "order."},
+                          "order. Leave off unless you want v0.6 behaviour."},
             {"id": "respect_manual", "label": "Skip channels with manual alternates",
              "type": "boolean", "default": True, "section": "sec_behav"},
             {"id": "alarm_after_runs", "label": "Alarm after N unmatched runs",
@@ -517,6 +526,9 @@ class Plugin:
     def run(self, action, params, context):
         settings = context["settings"]
         try:
+            if action == "stop":
+                self.stop(context)
+                return {"status": "ok", "message": "stopped"}
             if action == "validate":
                 return self._validate(settings, context)
             if action == "test":
@@ -540,8 +552,23 @@ class Plugin:
         return {"status": "error", "message": "unknown action %s" % action}
 
     # ══════════════════════════════════════════════════════════════
-    # scheduler: cron in the leader service, settings polled at most 60 s
+    # lifecycle
     # ══════════════════════════════════════════════════════════════
+    def stop(self, context):
+        """Called on disable, delete, and reload.
+
+        Dispatcharr tears the persistent service down itself; this drops the
+        context reference so a scheduler thread that has not noticed the stop
+        event yet cannot dispatch work for a plugin being shut down.
+        """
+        self._ctx = None
+        log = context.get("logger")
+        if log is not None:
+            try:
+                log.info("bsm: stop requested, scheduler context cleared")
+            except Exception:
+                pass
+
     def on_leader_acquired(self, context):
         self._ctx = context
         context["start_service"](self._scheduler, name="bsm-scheduler")
@@ -549,8 +576,13 @@ class Plugin:
     def on_leader_lost(self, context):
         self._ctx = None
 
+    # ══════════════════════════════════════════════════════════════
+    # scheduler: cron in the leader service, settings polled at most 60 s
+    # ══════════════════════════════════════════════════════════════
     def _scheduler(self, stop_event):
-        ctx = self._ctx
+        ctx = getattr(self, "_ctx", None)
+        if ctx is None:
+            return
         log = ctx["logger"]
         log.info("bsm-scheduler started")
 
@@ -560,6 +592,11 @@ class Plugin:
         last_read = 0.0
 
         while not stop_event.is_set():
+            # stop() and on_leader_lost() clear _ctx; honour that promptly.
+            if getattr(self, "_ctx", None) is None:
+                log.info("bsm-scheduler: context cleared, exiting")
+                break
+
             now_mono = time.monotonic()
             if settings is None or (now_mono - last_read) >= SETTINGS_TTL:
                 try:
@@ -593,6 +630,8 @@ class Plugin:
             if spec is None or next_at is None:
                 wait = SETTINGS_TTL
             elif now >= next_at:
+                if getattr(self, "_ctx", None) is None:
+                    break
                 try:
                     ctx["dispatch_scheduled_task"]("pair", {})
                     log.info("scheduler: queued pair for %s", next_at)
