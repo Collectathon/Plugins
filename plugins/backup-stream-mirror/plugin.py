@@ -470,7 +470,7 @@ class Plugin:
                           "raises an alarm. On: every backup-group link on that channel is removed "
                           "on the same run, so a provider rename or a missed fuzzy match deletes a "
                           "working failover. The next successful run re-adds it, which churns stream "
-                          "order. Leave off unless you want v0.6 behaviour."},
+                          "order."},
             {"id": "respect_manual", "label": "Skip channels with manual alternates",
              "type": "boolean", "default": True, "section": "sec_behav"},
             {"id": "alarm_after_runs", "label": "Alarm after N unmatched runs",
